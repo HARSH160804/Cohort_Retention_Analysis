@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+olist.db
+.ipynb_checkpoints/
+# Generated outputs (regenerate via run_all.py)
+outputs/*.png
+cohort_matrix.csv
+cohort_retention_pct.csv
+insights.txt
+# Raw data — user supplies
+data/*.csv
+.DS_Store
