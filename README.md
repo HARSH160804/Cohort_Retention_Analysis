@@ -1,4 +1,4 @@
-# 🛒 Customer Cohort Retention Analysis
+# Customer Cohort Retention Analysis
 ## Olist Brazilian E-Commerce | Python · SQL · Pandas · Seaborn
 
 ![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)
@@ -7,13 +7,13 @@
 
 ---
 
-## 📌 Business Problem
+##  Business Problem
 
 For a food-delivery or e-commerce marketplace, acquiring a customer is only worth it if that customer comes back. The real question is **not "how many orders did we get?" but "when — and how badly — do we lose customers after their first order, and is there a window where intervention could still save them?"** This analysis tracks 95K+ delivered Olist orders to pinpoint exactly where retention breaks down and what it would take to fix it.
 
 ---
 
-## 📊 Key Findings
+## Key Findings
 
 - **98.2% One-Time Buyers** — nearly the entire customer base places a single order and never returns within the 12-month window, making repeat-purchase rate the single largest untapped lever on revenue.
 - **0.5% Month-1 Retention** — only about **1 in 200** customers places a second order the month after their first; the rest go dormant immediately.
@@ -44,7 +44,7 @@ A **cohort** is a group of customers bucketed by the month they placed their fir
 
 ---
 
-## 💡 Business Recommendations
+##  Business Recommendations
 
 1. **Launch a Day-20–25 re-engagement campaign.** Month-1 retention of 0.5% marks the steepest point of churn, so a timed reminder plus a first-repeat incentive (free delivery or a small discount) that lands *before* the customer goes dormant is the highest-leverage intervention available. Validate it as a holdout A/B test on the next acquisition cohort.
 
@@ -54,7 +54,7 @@ A **cohort** is a group of customers bucketed by the month they placed their fir
 
 ---
 
-## 🛠 Tech Stack
+##  Tech Stack
 
 - **Language:** Python 3.9+
 - **Data manipulation:** Pandas, NumPy
@@ -65,7 +65,7 @@ A **cohort** is a group of customers bucketed by the month they placed their fir
 
 ---
 
-## 🚀 How to Run
+##  How to Run
 
 ```bash
 git clone <repo-url>
@@ -81,7 +81,7 @@ Then open `cohort_analysis.ipynb` for the full annotated analysis.
 
 ---
 
-## 📁 Project Structure
+##  Project Structure
 
 ```
 cohort-retention-analysis/
@@ -105,9 +105,3 @@ cohort-retention-analysis/
 └── README.md
 ```
 
----
-
-## 📄 Resume Bullets
-
-- Conducted a customer cohort retention analysis on 95K+ delivered e-commerce orders using Python, SQL (CTEs), and Pandas, quantifying a 98.2% one-time-buyer rate and 0.5% Month-1 retention, and surfacing a Day-20–25 re-engagement window as the highest-leverage intervention.
-- Built an end-to-end retention analytics pipeline (data cleaning → SQLite cohort logic → Seaborn heatmap and decay curves → automated insight generation) that diagnosed a statistically flat two-year retention trend (R² = 0.02) and produced three prioritised, A/B-testable growth recommendations for CRM and acquisition strategy.
