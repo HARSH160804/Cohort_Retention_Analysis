@@ -1,42 +1,46 @@
 """
 insights.py
 ===========
-Step 4 of the pipeline.
+Step 4 of the Cohort Retention Pipeline: Automated Statistical & Business Insight Generation.
 
-Turns the retention matrices into five business-readable findings and writes them
-to insights.txt in the project root. Each metric is computed from the data — no
-numbers are hardcoded.
+Analytical Engine Purpose:
+- Dynamically computes 5 core business metrics from retention matrices without hardcoded numbers:
+    a. Average Month-1 retention rate (quantifies steep initial churn).
+    b. Best-performing acquisition cohort at Month 3 (and multiplier vs median cohort).
+    c. Weakest acquisition cohort at Month 1.
+    d. Retention stability trend across time (Linear regression via SciPy `linregress` to measure slope & R^2).
+    e. Overall proportion of one-time buyers (customers seen only at Month 0).
+- Writes findings to `insights.txt` in the project root folder.
 
-Findings:
-    a. Average Month-1 retention across all cohorts
-    b. Best cohort by Month-3 retention
-    c. Worst cohort by Month-1 retention
-    d. Trend of Month-1 retention over time (linear regression slope)
-    e. Share of one-time buyers (customers seen only at cohort index 0)
-
-Run standalone (requires the cohort matrices):
+Run standalone:
     python insights.py
 """
 
-import os
+import os  # System file path utility
 
-import pandas as pd
-from scipy import stats
+import pandas as pd     # Tabular matrix operations
+from scipy import stats  # Scientific computing module used for statistical linear regression (`stats.linregress`)
 
+# Path setup
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MATRIX_CSV = os.path.join(BASE_DIR, "cohort_matrix.csv")
 PCT_CSV = os.path.join(BASE_DIR, "cohort_retention_pct.csv")
 INSIGHTS_TXT = os.path.join(BASE_DIR, "insights.txt")
 
-# Cohort-comparison metrics (average / best / worst / trend) are computed only on
-# cohorts of at least this size. Tiny cohorts (e.g. the first months of the data,
-# which can have a single customer) produce meaningless 0% or 100% retention that
-# would otherwise dominate an unweighted average and distort the trend line. This
-# matches the threshold used for the retention-curve chart.
+# Cohort size threshold filter:
+# Cohorts with fewer than 100 initial customers are excluded from statistical averages/trends.
+# Why? A tiny early cohort with 2 customers where 1 returns gives a misleading 50% retention rate,
+# which distorts averages and linear regression slopes.
 MIN_COHORT_SIZE = 100
 
 
 def load_matrices():
+    """
+    Loads saved retention CSV files and standardizes column headers to integers.
+
+    Returns:
+        tuple: (raw headcount DataFrame, retention percentage DataFrame)
+    """
     if not (os.path.exists(MATRIX_CSV) and os.path.exists(PCT_CSV)):
         raise FileNotFoundError("Cohort matrices not found. Run cohort_analysis.py first.")
     matrix = pd.read_csv(MATRIX_CSV, index_col=0)
@@ -47,23 +51,35 @@ def load_matrices():
 
 
 def compute_insights(matrix, pct):
-    """Return a list of business-readable sentences (one per finding)."""
+    """
+    Performs data science computations and generates business insight strings for each finding.
+
+    Args:
+        matrix (DataFrame): Headcount retention matrix.
+        pct (DataFrame): Percentage retention matrix.
+
+    Returns:
+        list: Formatted natural-language insight strings.
+    """
     lines = []
 
-    # Restrict cohort-comparison metrics to reliably-sized cohorts so a single
-    # tiny early cohort can't swing the average / best / worst / trend. Fall back
-    # to all cohorts only if nothing clears the bar (very small datasets).
+    # 1. Filter out statistically noisy early/small cohorts (< 100 customers)
     cohort_sizes = matrix[0]
     reliable_idx = cohort_sizes[cohort_sizes >= MIN_COHORT_SIZE].index
+    
+    # Fall back to all cohorts if dataset has fewer than 2 large cohorts
     if len(reliable_idx) < 2:
         reliable_idx = pct.index
+    
     rpct = pct.loc[reliable_idx]
     n_excluded = len(pct.index) - len(reliable_idx)
 
-    # --- a. Average Month-1 retention across all cohorts -------------------
+    # --- Finding A: Average Month-1 Retention -------------------
+    # Extract Month 1 column from reliable cohort subset
     m1 = rpct[1].dropna() if 1 in rpct.columns else pd.Series(dtype=float)
     avg_m1 = m1.mean()
-    not_return = 100 - avg_m1 if avg_m1 == avg_m1 else 100.0  # guard NaN
+    not_return = 100 - avg_m1 if avg_m1 == avg_m1 else 100.0  # Calculate non-returning churn %
+
     excl_note = (
         f" (averaged over the {len(reliable_idx)} cohorts with >= {MIN_COHORT_SIZE} "
         f"customers; {n_excluded} tiny early cohorts excluded as noise)"
@@ -78,12 +94,14 @@ def compute_insights(matrix, pct):
         f"leverage lever."
     )
 
-    # --- b. Best cohort by Month-3 retention -------------------------------
+    # --- Finding B: Best Cohort by Month-3 Retention -------------------------------
     if 3 in rpct.columns and rpct[3].notna().any():
         m3 = rpct[3].dropna()
-        best_cohort = m3.idxmax()
-        best_val = m3.max()
-        med_m3 = m3.median()
+        best_cohort = m3.idxmax()  # Index (YYYY-MM) of max Month-3 retention
+        best_val = m3.max()        # Value of max retention rate
+        med_m3 = m3.median()       # Median retention across all cohorts at Month 3
+        
+        # Calculate performance multiplier relative to median cohort
         vs = (
             f"{best_val / med_m3:.1f}x the median cohort's {med_m3:.1f}%"
             if med_m3 > 0
@@ -101,10 +119,10 @@ def compute_insights(matrix, pct):
             "months of history in the data window."
         )
 
-    # --- c. Worst cohort by Month-1 retention ------------------------------
+    # --- Finding C: Worst Cohort by Month-1 Retention ------------------------------
     if not m1.empty:
-        worst_cohort = m1.idxmin()
-        worst_val = m1.min()
+        worst_cohort = m1.idxmin() # Identify lowest Month-1 cohort key
+        worst_val = m1.min()       # Minimum retention percentage
         lines.append(
             f"The weakest cohort is {worst_cohort}, with just {worst_val:.1f}% Month-1 "
             f"retention. Cohorts acquired in low-retention months are candidates for a "
@@ -113,12 +131,16 @@ def compute_insights(matrix, pct):
     else:
         lines.append("Month-1 retention could not be computed for any cohort.")
 
-    # --- d. Trend of Month-1 retention over time ---------------------------
+    # --- Finding D: Trend of Month-1 Retention Over Time (Linear Regression) -------
     if len(m1) >= 2:
+        # SciPy Ordinary Least Squares (OLS) Linear Regression:
+        # X = sequential integer time indices [0, 1, 2, ... N]
+        # Y = Month-1 retention percentage values
         slope, intercept, r, p, se = stats.linregress(list(range(len(m1))), m1.values)
-        r2 = r ** 2
-        # A tiny slope on a near-zero R^2 is noise, not a trend. Report it as flat
-        # rather than overclaiming "improving" / "declining" off statistical static.
+        r2 = r ** 2  # Coefficient of Determination (R^2): percentage of variance explained by model
+
+        # Statistical Thresholding:
+        # If R^2 < 0.20 or slope is negligible (< 0.01 percentage points/month), retention is statistically FLAT.
         if r2 < 0.20 or abs(slope) < 0.01:
             lines.append(
                 f"Month-1 retention is essentially flat over the period (linear slope = "
@@ -142,14 +164,19 @@ def compute_insights(matrix, pct):
     else:
         lines.append("Not enough cohorts to establish a Month-1 retention trend.")
 
-    # --- e. Share of one-time buyers ---------------------------------------
-    # A customer is one-time if they appear only at cohort index 0, i.e. the
-    # total returning-customer count across index 1+ is what came back.
+    # --- Finding E: Share of One-Time Buyers ---------------------------------------
+    # Total new customers acquired across all cohorts (sum of Month 0 column)
     cohort0 = matrix[0].sum()
+    
+    # Total repeat customer visits recorded in Month 1 through Month 11
     returned_any = matrix.drop(columns=[0]).sum().sum() if matrix.shape[1] > 1 else 0
-    # Returning customers are bounded by cohort0; one-time share is the remainder.
+    
+    # Upper-bound repeat customer count by cohort 0 size
     repeat_customers = min(returned_any, cohort0)
+    
+    # Compute One-Time Buyer Percentage: (1 - Repeat Users / Total Acquired Users) * 100
     one_time_pct = (1 - repeat_customers / cohort0) * 100 if cohort0 else 0
+    
     lines.append(
         f"About {one_time_pct:.1f}% of acquired customers are one-time buyers who "
         f"never return within the 12-month window. Lifting even a few points of "
@@ -161,6 +188,13 @@ def compute_insights(matrix, pct):
 
 
 def write_insights(lines, path=INSIGHTS_TXT):
+    """
+    Writes the list of calculated insight lines to a structured text file (insights.txt).
+
+    Args:
+        lines (list): Text sentences derived from compute_insights().
+        path (str): Output text file destination path.
+    """
     header = (
         "CUSTOMER COHORT RETENTION - BUSINESS INSIGHTS\n"
         "Olist Brazilian E-Commerce\n"
@@ -174,20 +208,30 @@ def write_insights(lines, path=INSIGHTS_TXT):
 
 
 def main():
+    """
+    Main driver function for Business Insight stage.
+    """
     print("=" * 60)
     print("STEP 4 — BUSINESS INSIGHTS")
     print("=" * 60)
 
+    # Load data
     matrix, pct = load_matrices()
+    
+    # Calculate statistics & generate text
     lines = compute_insights(matrix, pct)
 
+    # Console display
     for i, line in enumerate(lines, 1):
         print(f"\n{i}. {line}")
 
+    # Write to text file
     path = write_insights(lines)
     print(f"\nSaved insights -> {path}")
     return lines
 
 
+# Execute if run from command line
 if __name__ == "__main__":
     main()
+
